@@ -1,88 +1,93 @@
 import os
 import time
+
 import google.generativeai as genai
 
-# Configure API key from environment
-api_key = os.getenv("GEMINI_API_KEY")
-if api_key:
-    genai.configure(api_key=api_key)
+DEFAULT_MODEL_NAME = "gemini-1.5-flash"
+DEFAULT_MAX_RETRIES = 3
+BACKOFF_BASE_SECONDS = 2
 
-def generate_rag_answer(query: str, retrieved_docs_with_scores: list, model_name: str = "gemini-1.5-flash", max_retries: int = 3) -> dict:
+
+def generate_rag_answer(
+    query: str,
+    retrieved_docs_with_scores: list,
+    model_name: str = DEFAULT_MODEL_NAME,
+    max_retries: int = DEFAULT_MAX_RETRIES,
+) -> dict:
+    """Ground an answer in the retrieved chunks using Gemini.
+
+    Returns a dict with "answer" and "sources" keys. When the API key is
+    missing or no chunks were retrieved, it returns a message instead of
+    raising, so the caller can surface it in the UI.
     """
-    Generates a grounded RAG response using Google Gemini, incorporating retrieved context
-    and source metadata citations with built-in exponential backoff rate-limit handling.
-    """
+    if not query or not query.strip():
+        return {"answer": "Please ask a question first.", "sources": []}
+
+    api_key = os.getenv("GEMINI_API_KEY")
     if not api_key:
         return {
-            "answer": "Error: GEMINI_API_KEY environment variable is missing. Please set your API key.",
-            "sources": []
+            "answer": "GEMINI_API_KEY is not set. Add it to your environment or .env file.",
+            "sources": [],
         }
 
     if not retrieved_docs_with_scores:
         return {
-            "answer": "I could not find any relevant information in the uploaded documents to answer your query.",
-            "sources": []
+            "answer": "I could not find anything in the handbook that answers this.",
+            "sources": [],
         }
 
-    # Format context and extract unique sources
-    context_blocks = []
-    sources = set()
-    
-    for item in retrieved_docs_with_scores:
-        # Handle both (doc, score) tuples and raw doc objects
-        if isinstance(item, tuple):
-            doc, score = item
-        else:
-            doc, score = item, 0.0
-            
-        source_name = doc.metadata.get("source", "Unknown Document")
-        page_num = doc.metadata.get("page", 0) + 1
-        chunk_id = doc.metadata.get("chunk_id", "N/A")
-        
-        sources.add(f"{source_name} (Page {page_num})")
-        context_blocks.append(f"[Source: {source_name} | Page {page_num} | ID: {chunk_id}]\n{doc.page_content}")
+    context_blocks, sources = _format_context(retrieved_docs_with_scores)
+    prompt = _build_prompt(query, context_blocks)
 
-    combined_context = "\n\n---\n\n".join(context_blocks)
-
-    # Enterprise prompt engineering with strict anti-hallucination guardrails
-    prompt = f"""You are an expert Enterprise Document Intelligence & RAG Assistant. 
-Answer the user's query professionally and accurately based ONLY on the provided context below. 
-If the answer cannot be found in the context, state clearly that the information is not available in the documents. 
-Do not make up facts or extrapolate beyond the provided text. Always maintain a professional tone.
-
-Context Documents:
-{combined_context}
-
-User Query: {query}
-
-Professional Answer:"""
-
-    # Call Gemini with retry and exponential backoff for rate limits (HTTP 429)
+    genai.configure(api_key=api_key)
     model = genai.GenerativeModel(model_name)
-    backoff_factor = 2
-    
+
     for attempt in range(max_retries):
         try:
             response = model.generate_content(prompt)
-            answer_text = response.text if response and response.text else "No response generated."
-            return {
-                "answer": answer_text,
-                "sources": list(sources)
-            }
-        except Exception as e:
-            error_str = str(e)
-            if "429" in error_str or "ResourceExhausted" in error_str:
-                if attempt < max_retries - 1:
-                    sleep_time = backoff_factor ** (attempt + 1)
-                    print(f"Rate limit reached (429). Retrying in {sleep_time} seconds...")
-                    time.sleep(sleep_time)
-                    continue
-            return {
-                "answer": f"Error generating answer from LLM after retries: {error_str}",
-                "sources": list(sources)
-            }
-            
-    return {
-        "answer": "Error: Maximum retry limit reached due to API rate limits.",
-        "sources": list(sources)
-    }
+            answer = response.text.strip() if response.text else ""
+            if not answer:
+                return {"answer": "Gemini returned an empty response.", "sources": sources}
+            return {"answer": answer, "sources": sources}
+        except Exception as exc:
+            if _is_rate_limit(exc) and attempt < max_retries - 1:
+                time.sleep(BACKOFF_BASE_SECONDS * (2**attempt))
+                continue
+            return {"answer": "Could not generate an answer, please try again.", "sources": sources}
+
+    return {"answer": "Could not generate an answer after retries.", "sources": sources}
+
+
+def _format_context(retrieved_docs_with_scores: list):
+    context_blocks = []
+    sources = []
+    seen = set()
+    for item in retrieved_docs_with_scores:
+        doc = item[0] if isinstance(item, tuple) else item
+        metadata = doc.metadata
+        source_name = metadata.get("source", "Unknown document")
+        page = metadata.get("page", 0) + 1
+        chunk_id = metadata.get("chunk_id", "-")
+        label = f"{source_name} (page {page})"
+        if label not in seen:
+            seen.add(label)
+            sources.append(label)
+        context_blocks.append(f"[{source_name} | page {page} | chunk {chunk_id}]\n{doc.page_content}")
+    return context_blocks, sources
+
+
+def _build_prompt(query: str, context_blocks: list) -> str:
+    combined_context = "\n\n---\n\n".join(context_blocks)
+    return (
+        "You answer questions about an HR policy handbook. Answer using only the "
+        "context below. If the context does not contain the answer, say so and "
+        "do not guess.\n\n"
+        f"Context:\n{combined_context}\n\n"
+        f"Question: {query}\n\n"
+        "Answer:"
+    )
+
+
+def _is_rate_limit(exc: Exception) -> bool:
+    message = str(exc).lower()
+    return "429" in message or "resourceexhausted" in message
