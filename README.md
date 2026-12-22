@@ -1,5 +1,7 @@
 # Enterprise RAG Assistant
 
+Live demo (Streamlit Community Cloud): `https://<your-app>.streamlit.app` — replace with the deployed URL. Add a `GEMINI_API_KEY` secret for full answers.
+
 A small RAG assistant that answers questions about HR policy documents. It reads a folder of PDFs and text files, builds a local search index, and answers questions with citations to the exact source page.
 
 This started as a way to actually use the HR policy handbook sitting in our shared drive. Nobody reads a 40 page PDF cover to cover. Everyone just searches for the leave policy, the notice period, or the work from home rules. I wanted a chat interface that tells you the rule and shows you the page it came from, so you can verify it yourself.
