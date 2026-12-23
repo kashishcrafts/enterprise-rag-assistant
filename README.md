@@ -1,6 +1,6 @@
 # Enterprise RAG Assistant
 
-Live demo (Streamlit Community Cloud): `https://<your-app>.streamlit.app` — replace with the deployed URL. Add a `GEMINI_API_KEY` secret for full answers.
+Live demo (Streamlit Community Cloud): https://enterprise-rag-assistant-system.streamlit.app/ — add a `GEMINI_API_KEY` secret for full answers.
 
 A small RAG assistant that answers questions about HR policy documents. It reads a folder of PDFs and text files, builds a local search index, and answers questions with citations to the exact source page.
 
