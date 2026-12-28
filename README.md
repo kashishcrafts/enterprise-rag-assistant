@@ -1,6 +1,8 @@
 # Enterprise RAG Assistant
 
-Live demo (Streamlit Community Cloud): https://enterprise-rag-assistant-system.streamlit.app/ — add a `GEMINI_API_KEY` secret for full answers.
+Live demo (Streamlit Community Cloud): https://enterprise-rag-assistant-system.streamlit.app/
+
+Without a `GEMINI_API_KEY` it shows the matching handbook passages instead of a written answer.
 
 A small RAG assistant that answers questions about HR policy documents. It reads a folder of PDFs and text files, builds a local search index, and answers questions with citations to the exact source page.
 
@@ -14,7 +16,7 @@ The pipeline has three stages.
 
 1. Load and chunk. Every PDF, text file, and markdown file in `data/documents` is loaded and split into chunks of about 500 characters with 100 characters of overlap. The overlap keeps related sentences together across chunk boundaries.
 2. Embed and store. Each chunk is turned into a vector using a local sentence transformer model (`all-MiniLM-L6-v2`). The vectors go into a FAISS index, which is saved under `vectorstore/faiss_index`.
-3. Retrieve and answer. When you ask a question, the app finds the four closest chunks, builds a prompt with just those chunks, and asks Google Gemini (`gemini-1.5-flash`) to answer using only that context. The response shows which pages were used.
+3. Retrieve and answer. When you ask a question, the app finds the four closest chunks, builds a prompt with just those chunks, and asks Google Gemini (`gemini-flash-latest`, or set `GEMINI_MODEL`) to answer using only that context. The response shows which pages were used.
 
 The model is told to answer only from the context. If the answer is not in the handbook, it says so instead of guessing.
 

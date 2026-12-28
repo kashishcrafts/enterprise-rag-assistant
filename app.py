@@ -4,6 +4,7 @@ from pathlib import Path
 import streamlit as st
 from dotenv import load_dotenv
 
+from glass_theme import apply_theme
 from src.chunking import load_and_split_documents
 from src.embeddings import get_embedding_model
 from src.retriever import (
@@ -25,66 +26,13 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-st.markdown(
-    """
-<style>
-    .stApp {
-        background-color: #0F172A;
-        color: #F8FAFC;
-        font-family: 'Inter', sans-serif;
-    }
-    .main-title {
-        font-size: 2.5rem;
-        font-weight: 800;
-        background: linear-gradient(90deg, #38BDF8, #818CF8);
-        -webkit-background-clip: text;
-        -webkit-text-fill-color: transparent;
-        margin-bottom: 0rem;
-    }
-    .sub-title {
-        font-size: 1.1rem;
-        color: #94A3B8;
-        margin-bottom: 1.5rem;
-    }
-    section[data-testid="stSidebar"] {
-        background-color: #1E293B;
-        border-right: 1px solid #334155;
-    }
-    .source-card {
-        background-color: #1E293B;
-        border-left: 4px solid #38BDF8;
-        padding: 12px 16px;
-        margin: 8px 0;
-        border-radius: 6px;
-        font-size: 0.9rem;
-        color: #E2E8F0;
-        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
-    }
-    .status-badge {
-        display: inline-block;
-        padding: 4px 10px;
-        border-radius: 12px;
-        font-size: 0.8rem;
-        font-weight: 600;
-    }
-    .status-active {
-        background-color: rgba(16, 185, 129, 0.2);
-        color: #34D399;
-    }
-    .status-inactive {
-        background-color: rgba(239, 68, 68, 0.2);
-        color: #F87171;
-    }
-</style>
-""",
-    unsafe_allow_html=True,
-)
+apply_theme()
 
 if "messages" not in st.session_state:
     st.session_state.messages = []
 
 with st.sidebar:
-    st.markdown("### Enterprise AI Control")
+    st.markdown("### Handbook settings")
     st.markdown("---")
 
     st.markdown("#### Document Repository")
@@ -122,30 +70,20 @@ with st.sidebar:
                 st.error(f"Index build failed: {exc}")
 
     st.markdown("---")
-    st.markdown("#### System telemetry")
+    st.markdown("#### Status")
 
     api_key_ok = bool(os.getenv("GEMINI_API_KEY"))
-    api_badge = (
-        '<span class="status-badge status-active">Connected</span>'
-        if api_key_ok
-        else '<span class="status-badge status-inactive">Missing key</span>'
-    )
-    st.markdown(f"**Gemini API:** {api_badge}", unsafe_allow_html=True)
+    st.markdown(f"**Gemini API:** {'connected' if api_key_ok else 'off, search only'}")
 
     db_ok = INDEX_PATH.exists()
-    db_badge = (
-        '<span class="status-badge status-active">Active</span>'
-        if db_ok
-        else '<span class="status-badge status-inactive">Not found</span>'
-    )
-    st.markdown(f"**Vector store:** {db_badge}", unsafe_allow_html=True)
+    st.markdown(f"**Vector store:** {'ready' if db_ok else 'not found'}")
 
-st.markdown('<p class="main-title">Enterprise RAG Assistant</p>', unsafe_allow_html=True)
+st.title("Ask the handbook")
 st.markdown(
-    '<p class="sub-title">Answers grounded in your HR policy documents.</p>',
+    '<p class="lede">Answers from an HR policy document, with the page they came from. '
+    "Try: how many leave days do employees get?</p>",
     unsafe_allow_html=True,
 )
-st.markdown("---")
 
 for message in st.session_state.messages:
     with st.chat_message(message["role"]):
